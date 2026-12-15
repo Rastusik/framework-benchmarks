@@ -132,9 +132,6 @@ services:
       BENCHMARK_PROJECTION: 'false'
       LARAVEL_JIT: '${LARAVEL_JIT:-disable}'
       LARAVEL_JIT_BUFFER_SIZE: '${LARAVEL_JIT_BUFFER_SIZE:-64M}'
-      FASTLARA_HYDRATION: 'scalar'
-      FASTLARA_PREPARED_READS: '1'
-      FASTLARA_OCTANE_DIRECT: '1'
     depends_on:
       fastlara-db: {condition: service_healthy}
     ports: ['127.0.0.1:28386:8080']
@@ -164,9 +161,6 @@ services:
       BENCHMARK_PROJECTION: 'false'
       LARAVEL_JIT: '${LARAVEL_JIT:-disable}'
       LARAVEL_JIT_BUFFER_SIZE: '${LARAVEL_JIT_BUFFER_SIZE:-64M}'
-      FASTLARA_HYDRATION: 'scalar'
-      FASTLARA_PREPARED_READS: '1'
-      FASTLARA_OCTANE_DIRECT: '1'
     depends_on:
       fastlara-current-db: {condition: service_healthy}
     ports: ['127.0.0.1:28387:8080']

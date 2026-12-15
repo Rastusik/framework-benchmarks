@@ -65,7 +65,7 @@ jobs:
           bash k6/prepare-fastlara-ab.sh
           python3 k6/run-ci.py --variants "$VARIANTS" --repeats "$REPEATS" --duration "$DURATION" --fixed-rps "$FIXED_RPS"
       - name: Compare health endpoints
-        if: steps.selection.outputs.variants == 'fastlara,fastlara-current'
+        if: contains(steps.selection.outputs.variants, 'fastlara,fastlara-current')
         env:
           REPEATS: ${{ inputs.repeats || '3' }}
           DURATION: ${{ inputs.duration || '60' }}

@@ -13,15 +13,19 @@ snapshot() {
 
     mkdir -p "$checkout" "$destination"
     git -C "$checkout" init --quiet
-    git -C "$checkout" fetch --quiet --depth=1 "https://github.com/FastLara/$repo.git" "$commit"
+    local owner=FastLara
+    if [[ "$variant" == laravel ]]; then owner=laravel; fi
+    git -C "$checkout" fetch --quiet --depth=1 "https://github.com/$owner/$repo.git" "$commit"
     test "$(git -C "$checkout" rev-parse FETCH_HEAD)" = "$commit"
     git -C "$checkout" archive FETCH_HEAD -- "$@" | tar -x -C "$destination"
     printf '%s %s %s\n' "$variant" "$repo" "$commit"
 }
 
-snapshot baseline framework 6a592344894fbd7fce43c9fa3634a8d045d67c0a src config bin
-snapshot baseline octane 3437c16f8caadf3660f646283691c3fdb9bf403c src config bin
+snapshot laravel framework 7129f8a374a0fa604800440050edb827a3d9113e src config bin
+snapshot laravel octane 13cf8263b594cd1dbb638c4d4773e83430fe7dd8 src config bin
+snapshot baseline framework 72208e25be99190099a00185fd390fda691466f5 src config bin
+snapshot baseline octane f45f7dee0c2ab17e49def9140fa39b8f9061da57 src config bin
 snapshot baseline serializable-closure 4efba12f8227292a5f7249aefdac5fd8a19cb993 src
-snapshot current framework 12cc33349f095e9f407cb04be4bc6c0d9d4c933f src config bin
-snapshot current octane ade4af8ff15bb73738985765b02604ce0d44766d src config bin
+snapshot current framework 7c6981c852b78648f4744cec0b519f87f59524b6 src config bin
+snapshot current octane f45f7dee0c2ab17e49def9140fa39b8f9061da57 src config bin
 snapshot current serializable-closure 4efba12f8227292a5f7249aefdac5fd8a19cb993 src
