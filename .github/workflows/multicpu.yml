@@ -11,6 +11,10 @@ on:
         description: Seconds per measurement profile
         default: '60'
         type: string
+      db_latency_us:
+        description: Microseconds every database reply is held, as a round trip in a data center (0 for none)
+        default: '0'
+        type: string
   pull_request:
     paths:
       - '.github/workflows/multicpu.yml'
@@ -107,7 +111,8 @@ jobs:
           COMPOSE_PROJECT_NAME: chirper-benchmark
           SHARD: ${{ matrix.shard }}
           DURATION: ${{ inputs.duration || '30' }}
-        run: python3 k6/run-multicpu.py --variants "$VARIANTS" --duration "$DURATION" --prebuilt --repeats 1 --trial-offset "$SHARD" --zrk "$RUNNER_TEMP/zrk"
+          DB_LATENCY_US: ${{ inputs.db_latency_us || '0' }}
+        run: python3 k6/run-multicpu.py --variants "$VARIANTS" --duration "$DURATION" --db-latency-us "$DB_LATENCY_US" --prebuilt --repeats 1 --trial-offset "$SHARD" --zrk "$RUNNER_TEMP/zrk"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

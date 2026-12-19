@@ -82,6 +82,8 @@ def main():
     parser.add_argument('--trial-offset', type=int, default=0, choices=range(5))
     parser.add_argument('--prebuilt', action='store_true')
     parser.add_argument('--summarize-dir', type=pathlib.Path)
+    parser.add_argument('--db-latency-us', type=int, default=0, choices=range(0, 5001), metavar='0-5000',
+                        help='Hold every database reply this long, as a network round trip in a data center would')
     args = parser.parse_args()
     variants = args.variants.split(',') if args.variants != 'all' else list(ci.VARIANTS)
     if not variants or len(set(variants)) != len(variants) or not set(variants) <= ci.VARIANTS.keys():
@@ -103,10 +105,15 @@ def main():
     rows = []
     with tempfile.TemporaryDirectory() as temporary:
         override = pathlib.Path(temporary) / 'resources.json'
-        ci.COMPOSE = ['docker', 'compose', '-f', str(ROOT / 'compose.yaml'), '-f', str(override)]
+        latency = ['-f', str(ROOT / 'compose.latency.yaml')] if args.db_latency_us else []
+        ci.COMPOSE = ['docker', 'compose', '-f', str(ROOT / 'compose.yaml'), *latency, '-f', str(override)]
+        os.environ['DELAY_US'] = str(args.db_latency_us)
         override.write_text(json.dumps({"services": {}}))
         if not args.prebuilt:
             ci.compose("build", *variants)
+        if args.db_latency_us:
+            # One image serves every database's proxy.
+            ci.compose('build', ci.VARIANTS[variants[0]][0] + '-latency')
         try:
             for trial in range(args.trial_offset, args.trial_offset + args.repeats):
                 for cpus in (1, 2):
@@ -122,6 +129,11 @@ def main():
                             raise RuntimeError(f'Incorrect CPU allocation for {name}')
                         if int(resolved[name]['mem_limit']) != 4 * 1024**3:
                             raise RuntimeError(f'Incorrect memory allocation for {name}')
+                    if args.db_latency_us:
+                        # A database's proxy shares its CPU, as the network stack of a database server would.
+                        for variant in variants:
+                            services[ci.VARIANTS[variant][0] + '-latency'] = {'cpuset': '2'}
+                        override.write_text(json.dumps({'services': services}))
                     order = variants[trial % len(variants):] + variants[:trial % len(variants)]
                     for variant in order:
                         db, port = ci.VARIANTS[variant]
@@ -139,14 +151,15 @@ def main():
                             for phase, duration in [('warmup', 15), ('capacity', args.duration), ('latency', args.duration)]:
                                 row = measure(variant, port, cpus, phase, duration, directory, app, database, args.zrk, paths)
                                 if phase != 'warmup':
-                                    row.update(trial=trial + 1, duration_seconds=duration)
+                                    row.update(trial=trial + 1, duration_seconds=duration, db_latency_us=args.db_latency_us)
                                     rows.append(row)
                                     (RESULTS / 'trials.json').write_text(json.dumps(rows, indent=2)+'\n')
                                 if not row['valid']:
                                     raise RuntimeError(f'Invalid {variant}/{phase}')
                         finally:
                             with (directory / 'containers.log').open('w') as log:
-                                subprocess.run(ci.COMPOSE + ['logs', '--no-color', variant, db], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+                                logged = [variant, db] + ([db + '-latency'] if args.db_latency_us else [])
+                                subprocess.run(ci.COMPOSE + ['logs', '--no-color', *logged], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
                             ci.compose('stop', variant, db)
         finally:
             ci.compose('down')
@@ -168,6 +181,10 @@ def write_report(rows, variants, repeats):
         return ' / '.join(f'{median(variant, cpus, phase, metric):.{precision}f}' for cpus in (1, 2))
 
     lines = ['All paired values are **1 vCPU / 2 vCPU**. Ranked by 1 vCPU throughput.', '']
+    delays = {r.get('db_latency_us', 0) for r in rows}
+    if delays != {0}:
+        lines[0:0] = [f'Every database reply was held {", ".join(map(str, sorted(delays)))} µs, '
+                      'as a network round trip between servers in one data center.', '']
     for category, title in ci.CATEGORIES.items():
         ordered = sorted((v for v in variants if ci.REGISTRY[v]['category'] == category),
                          key=lambda v: median(v, 1, 'capacity', 'rps'), reverse=True)
