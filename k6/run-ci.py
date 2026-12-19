@@ -333,7 +333,7 @@ def main():
                         logged = [variant, database] + ([f"{database}-latency"] if args.db_latency_us else [])
                         subprocess.run(COMPOSE + ["logs", "--no-color", *logged],
                                        cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
-                    compose("stop", variant, database)
+                    compose("stop", *logged)
     finally:
         report(rows, variants, args.repeats, args.db_latency_us)
         compose("down")

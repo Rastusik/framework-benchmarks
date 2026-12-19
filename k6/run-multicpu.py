@@ -178,7 +178,8 @@ def main():
                                 with (directory / 'containers.log').open('w') as log:
                                     logged = [variant, db] + ([db + '-latency'] if latency else [])
                                     subprocess.run(ci.COMPOSE + ['logs', '--no-color', *logged], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
-                                ci.compose('stop', variant, db)
+                                # The proxy goes too: running, it would still answer to the database's name.
+                                ci.compose('stop', *logged)
         finally:
             use(max(args.db_latency_us), {})
             ci.compose('down')
