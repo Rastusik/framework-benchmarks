@@ -167,42 +167,44 @@ def main():
 
 
 def write_report(rows, variants, repeats):
-    def trials(variant, cpus, phase):
-        selected = [r for r in rows if r['variant'] == variant and r['app_cpus'] == cpus and r['phase'] == phase]
+    def trials(variant, cpus, phase, latency):
+        selected = [r for r in rows if r['variant'] == variant and r['app_cpus'] == cpus and r['phase'] == phase
+                    and r.get('db_latency_us', 0) == latency]
         if (len(selected) != repeats or not all(r['valid'] for r in selected)
                 or len({r.get('trial', index) for index, r in enumerate(selected)}) != repeats):
-            raise ValueError(f'Incomplete or invalid results for {variant}/{cpus}/{phase}')
+            raise ValueError(f'Incomplete or invalid results for {variant}/{cpus}/{phase}/{latency} us')
         return selected
 
-    def median(variant, cpus, phase, metric):
-        return statistics.median(r[metric] for r in trials(variant, cpus, phase))
+    def median(variant, cpus, phase, metric, latency):
+        return statistics.median(r[metric] for r in trials(variant, cpus, phase, latency))
 
-    def pair(variant, phase, metric, precision):
-        return ' / '.join(f'{median(variant, cpus, phase, metric):.{precision}f}' for cpus in (1, 2))
+    def pair(variant, phase, metric, precision, latency):
+        return ' / '.join(f'{median(variant, cpus, phase, metric, latency):.{precision}f}' for cpus in (1, 2))
 
     lines = ['All paired values are **1 vCPU / 2 vCPU**. Ranked by 1 vCPU throughput.', '']
-    delays = {r.get('db_latency_us', 0) for r in rows}
-    if delays != {0}:
-        lines[0:0] = [f'Every database reply was held {", ".join(map(str, sorted(delays)))} µs, '
-                      'as a network round trip between servers in one data center.', '']
-    for category, title in ci.CATEGORIES.items():
-        ordered = sorted((v for v in variants if ci.REGISTRY[v]['category'] == category),
-                         key=lambda v: median(v, 1, 'capacity', 'rps'), reverse=True)
-        if not ordered:
-            continue
-        lines.extend([f'### {title}', '',
-                      '| Framework/runtime | RPS | p95 (ms) | p99 (ms) | CPU/request (ms) | Peak RAM (MiB) | p95 at 50 RPS (ms) | zrk CPU % | DB CPU % |',
-                      '|---|---:|---:|---:|---:|---:|---:|---:|---:|'])
-        for variant in ordered:
-            metrics = [pair(variant, 'capacity', metric, precision) for metric, precision in
-                       [('rps', 1), ('p95_ms', 2), ('p99_ms', 2), ('app_cpu_ms_per_request', 3), ('peak_app_memory_mib', 1)]]
-            metrics.append(pair(variant, 'latency', 'p95_ms', 2))
-            metrics.extend(pair(variant, 'capacity', metric, 1) for metric in ['generator_cpu_percent', 'db_cpu_percent'])
-            limited = any(not r['generator_headroom'] or not r['database_headroom']
-                          for cpus in (1, 2) for r in trials(variant, cpus, 'capacity'))
-            name = labels.LABELS.get(variant, variant) + (' ⚠' if limited else '')
-            lines.append('| ' + ' | '.join([name, *metrics]) + ' |')
-        lines.append('')
+    # Without database latency first, as before; then each latency's own tables.
+    for latency in sorted({r.get('db_latency_us', 0) for r in rows}):
+        if latency:
+            lines.extend([f'Every database reply held {latency} µs, as a network round trip between servers in one '
+                          'data center or availability zone.', ''])
+        for category, title in ci.CATEGORIES.items():
+            ordered = sorted((v for v in variants if ci.REGISTRY[v]['category'] == category),
+                             key=lambda v: median(v, 1, 'capacity', 'rps', latency), reverse=True)
+            if not ordered:
+                continue
+            lines.extend([f'### {title}{ci.latency_title(latency)}', '',
+                          '| Framework/runtime | RPS | p95 (ms) | p99 (ms) | CPU/request (ms) | Peak RAM (MiB) | p95 at 50 RPS (ms) | zrk CPU % | DB CPU % |',
+                          '|---|---:|---:|---:|---:|---:|---:|---:|---:|'])
+            for variant in ordered:
+                metrics = [pair(variant, 'capacity', metric, precision, latency) for metric, precision in
+                           [('rps', 1), ('p95_ms', 2), ('p99_ms', 2), ('app_cpu_ms_per_request', 3), ('peak_app_memory_mib', 1)]]
+                metrics.append(pair(variant, 'latency', 'p95_ms', 2, latency))
+                metrics.extend(pair(variant, 'capacity', metric, 1, latency) for metric in ['generator_cpu_percent', 'db_cpu_percent'])
+                limited = any(not r['generator_headroom'] or not r['database_headroom']
+                              for cpus in (1, 2) for r in trials(variant, cpus, 'capacity', latency))
+                name = labels.LABELS.get(variant, variant) + (' ⚠' if limited else '')
+                lines.append('| ' + ' | '.join([name, *metrics]) + ' |')
+            lines.append('')
     lines.append('⚠ Generator or database reached 85% average CPU in at least one capacity trial; scaling may be limited.')
     text = '\n'.join(lines) + '\n'
     RESULTS.mkdir(parents=True, exist_ok=True)

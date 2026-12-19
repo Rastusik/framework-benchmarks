@@ -94,8 +94,9 @@ python3 k6/run-multicpu.py --variants all --db-latency-us 250
 DELAY_US=250 docker compose -f compose.yaml -f compose.latency.yaml up -d symfony
 ```
 
-The [multi-CPU workflow](.github/workflows/multicpu.yml) takes the same `db_latency_us` input. The proxy shares the
-database's CPU and logs every ten seconds how late its replies went out. It sleeps on a timer until a reply is due;
+Both workflows measure every runner twice, each on runners of its own: as it is, and with a 250 µs round trip
+(their `db_latency_us` input; 0 skips it). Each summary, and the published results, then have a second ORM and Raw SQL
+table with the latency. The proxy shares the database's CPU and logs every ten seconds how late its replies went out. It sleeps on a timer until a reply is due;
 on a virtual machine whose timers wake up late, `SPIN=1` makes it busy-poll instead, which uses a CPU.
 
 ## Rules
