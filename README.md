@@ -96,7 +96,9 @@ DELAY_US=250 docker compose -f compose.yaml -f compose.latency.yaml up -d symfon
 
 Both workflows measure every runner twice, each on runners of its own: as it is, and with a 250 µs round trip
 (their `db_latency_us` input; 0 skips it). Each summary, and the published results, then have a second ORM and Raw SQL
-table with the latency. The proxy shares the database's CPU and logs every ten seconds how late its replies went out. It sleeps on a timer until a reply is due;
+table with the latency. GitHub's runners differ in CPU, so the two halves of a shard can land on different machines:
+compare rankings within a table, or dispatch the multi-CPU workflow with `same_runner`, which measures both latencies
+back to back on each runner (`--db-latency-us 0,250`) and takes twice as long. The proxy shares the database's CPU and logs every ten seconds how late its replies went out. It sleeps on a timer until a reply is due;
 on a virtual machine whose timers wake up late, `SPIN=1` makes it busy-poll instead, which uses a CPU.
 
 ## Rules

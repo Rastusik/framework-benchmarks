@@ -73,6 +73,14 @@ def page_path(payload, key, variant, page):
     return path
 
 
+def latencies(value):
+    """One or more comma-separated round trips in microseconds."""
+    values = [int(part) for part in value.split(',')]
+    if not values or len(set(values)) != len(values) or not all(0 <= v <= 5000 for v in values):
+        raise argparse.ArgumentTypeError('expected unique microseconds, 0-5000, comma-separated')
+    return values
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--variants', default='symfony,symfony-dbal,webman-swoole,rust')
@@ -82,8 +90,9 @@ def main():
     parser.add_argument('--trial-offset', type=int, default=0, choices=range(5))
     parser.add_argument('--prebuilt', action='store_true')
     parser.add_argument('--summarize-dir', type=pathlib.Path)
-    parser.add_argument('--db-latency-us', type=int, default=0, choices=range(0, 5001), metavar='0-5000',
-                        help='Hold every database reply this long, as a network round trip in a data center would')
+    parser.add_argument('--db-latency-us', type=latencies, default=[0], metavar='US[,US...]',
+                        help='Hold every database reply this long, as a network round trip in a data center would. '
+                             'With several, each runner is measured at each in turn, on this machine')
     args = parser.parse_args()
     variants = args.variants.split(',') if args.variants != 'all' else list(ci.VARIANTS)
     if not variants or len(set(variants)) != len(variants) or not set(variants) <= ci.VARIANTS.keys():
@@ -105,13 +114,22 @@ def main():
     rows = []
     with tempfile.TemporaryDirectory() as temporary:
         override = pathlib.Path(temporary) / 'resources.json'
-        latency = ['-f', str(ROOT / 'compose.latency.yaml')] if args.db_latency_us else []
-        ci.COMPOSE = ['docker', 'compose', '-f', str(ROOT / 'compose.yaml'), *latency, '-f', str(override)]
-        os.environ['DELAY_US'] = str(args.db_latency_us)
-        override.write_text(json.dumps({"services": {}}))
+
+        def use(latency, services):
+            """Compose files and resources for one database latency; 0 leaves the databases as they are."""
+            files = ['-f', str(ROOT / 'compose.yaml')]
+            if latency:
+                files += ['-f', str(ROOT / 'compose.latency.yaml')]
+                # A database's proxy shares its CPU, as the network stack of a database server would.
+                services = {**services, **{ci.VARIANTS[v][0] + '-latency': {'cpuset': '2'} for v in variants}}
+            override.write_text(json.dumps({'services': services}))
+            ci.COMPOSE = ['docker', 'compose', *files, '-f', str(override)]
+            os.environ['DELAY_US'] = str(latency)
+
+        use(max(args.db_latency_us), {})
         if not args.prebuilt:
             ci.compose("build", *variants)
-        if args.db_latency_us:
+        if any(args.db_latency_us):
             # One image serves every database's proxy.
             ci.compose('build', ci.VARIANTS[variants[0]][0] + '-latency')
         try:
@@ -122,46 +140,47 @@ def main():
                         db, _ = ci.VARIANTS[variant]
                         services[variant] = {'cpus': cpus, 'cpuset': '0' if cpus == 1 else '0,1'}
                         services[db] = {'cpus': 1, 'cpuset': '2'}
-                    override.write_text(json.dumps({'services': services}))
+                    use(0, services)
                     resolved = json.loads(ci.compose('config', '--format', 'json', capture_output=True).stdout)['services']
                     for name, limits in services.items():
                         if any(resolved[name].get(key) != value for key, value in limits.items()):
                             raise RuntimeError(f'Incorrect CPU allocation for {name}')
                         if int(resolved[name]['mem_limit']) != 4 * 1024**3:
                             raise RuntimeError(f'Incorrect memory allocation for {name}')
-                    if args.db_latency_us:
-                        # A database's proxy shares its CPU, as the network stack of a database server would.
-                        for variant in variants:
-                            services[ci.VARIANTS[variant][0] + '-latency'] = {'cpuset': '2'}
-                        override.write_text(json.dumps({'services': services}))
                     order = variants[trial % len(variants):] + variants[:trial % len(variants)]
+                    # Several latencies run back to back for each runner, first one way round, then the other.
+                    pair = args.db_latency_us if trial % 2 == 0 else args.db_latency_us[::-1]
                     for variant in order:
-                        db, port = ci.VARIANTS[variant]
-                        directory = RESULTS / f'{trial+1}-{cpus}cpu-{variant}'
-                        directory.mkdir(exist_ok=True)
-                        try:
-                            ci.compose('up', '-d', '--no-build', variant)
-                            ci.wait_ready(variant, port)
-                            ci.verify_contract(variant, port, directory)
-                            _, _, first = ci.fetch(variant, port, '/api/v1/chirps')
-                            _, _, second = ci.fetch(variant, port, '/api/v1/chirps?page=2')
-                            paths = [page_path(json.loads(first), 'next_page_url', variant, 2),
-                                     page_path(json.loads(second), 'prev_page_url', variant, 1)]
-                            app, database = ci.container_cgroup(variant), ci.container_cgroup(db)
-                            for phase, duration in [('warmup', 15), ('capacity', args.duration), ('latency', args.duration)]:
-                                row = measure(variant, port, cpus, phase, duration, directory, app, database, args.zrk, paths)
-                                if phase != 'warmup':
-                                    row.update(trial=trial + 1, duration_seconds=duration, db_latency_us=args.db_latency_us)
-                                    rows.append(row)
-                                    (RESULTS / 'trials.json').write_text(json.dumps(rows, indent=2)+'\n')
-                                if not row['valid']:
-                                    raise RuntimeError(f'Invalid {variant}/{phase}')
-                        finally:
-                            with (directory / 'containers.log').open('w') as log:
-                                logged = [variant, db] + ([db + '-latency'] if args.db_latency_us else [])
-                                subprocess.run(ci.COMPOSE + ['logs', '--no-color', *logged], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
-                            ci.compose('stop', variant, db)
+                        for latency in pair:
+                            use(latency, services)
+                            db, port = ci.VARIANTS[variant]
+                            suffix = f'-db-{latency}us' if len(args.db_latency_us) > 1 else ''
+                            directory = RESULTS / f'{trial+1}-{cpus}cpu-{variant}{suffix}'
+                            directory.mkdir(exist_ok=True)
+                            try:
+                                ci.compose('up', '-d', '--no-build', variant)
+                                ci.wait_ready(variant, port)
+                                ci.verify_contract(variant, port, directory)
+                                _, _, first = ci.fetch(variant, port, '/api/v1/chirps')
+                                _, _, second = ci.fetch(variant, port, '/api/v1/chirps?page=2')
+                                paths = [page_path(json.loads(first), 'next_page_url', variant, 2),
+                                         page_path(json.loads(second), 'prev_page_url', variant, 1)]
+                                app, database = ci.container_cgroup(variant), ci.container_cgroup(db)
+                                for phase, duration in [('warmup', 15), ('capacity', args.duration), ('latency', args.duration)]:
+                                    row = measure(variant, port, cpus, phase, duration, directory, app, database, args.zrk, paths)
+                                    if phase != 'warmup':
+                                        row.update(trial=trial + 1, duration_seconds=duration, db_latency_us=latency)
+                                        rows.append(row)
+                                        (RESULTS / 'trials.json').write_text(json.dumps(rows, indent=2)+'\n')
+                                    if not row['valid']:
+                                        raise RuntimeError(f'Invalid {variant}/{phase}')
+                            finally:
+                                with (directory / 'containers.log').open('w') as log:
+                                    logged = [variant, db] + ([db + '-latency'] if latency else [])
+                                    subprocess.run(ci.COMPOSE + ['logs', '--no-color', *logged], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+                                ci.compose('stop', variant, db)
         finally:
+            use(max(args.db_latency_us), {})
             ci.compose('down')
     write_report(rows, variants, args.repeats)
 
