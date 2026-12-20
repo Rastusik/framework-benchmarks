@@ -75,7 +75,9 @@ Median of three 60-second measurements per CPU profile.
 
 Symfony + TrueAsync uses Symfony 8.2, Spawn 0.2.3 and TrueAsync 1.1.0 (PHP 8.6 development build), with one native server worker, function JIT and Spawn’s PDO pool. Both ORM scalar projections and DBAL reuse the existing Symfony application.
 
-Symfony + swoole-bundle uses the same application on [swoole-bundle](https://github.com/symfony-swoole/swoole-bundle) 0.37.1 with coroutines enabled: one OpenSwoole 26.11.1 worker per application CPU in reactor mode, each serving up to 50 requests at once from up to 20 pooled Doctrine connections that it keeps between requests. Its resetter bundle checks a connection at most once in 20 seconds rather than with a ping before every request.
+Symfony + swoole-bundle uses the same application on the develop branch of [swoole-bundle](https://github.com/symfony-swoole/swoole-bundle) with coroutines enabled, on PHP 8.6 (Debian): one OpenSwoole 26.11.1 worker per application CPU in reactor mode, each serving up to 50 requests at once from up to 20 pooled Doctrine connections that it keeps between requests. Its resetter bundle checks a connection at most once in 20 seconds rather than with a ping before every request.
+
+Symfony + OpenSwoole (PHP 8.6) is the plain Symfony + Swoole server on the base image of the swoole-bundle runner (PHP 8.6 on Debian, OpenSwoole 26.11.1, the same JIT limits), so that the two differ only in the bundle and its coroutines.
 
 ## Multi-CPU profile
 

@@ -30,5 +30,7 @@
   "hypervel": {"category": "orm", "database": "hypervel-db", "port": 28405, "paths": ["hypervel-php/"]},
   "yii3": {"category": "orm", "database": "yii3-db", "port": 28406, "paths": ["yii3-php/"]},
   "symfony-swoole-bundle": {"category": "orm", "database": "symfony-db", "port": 28411, "paths": ["symfony-swoole-bundle/"]},
-  "symfony-swoole-bundle-dbal": {"category": "raw", "database": "symfony-db", "port": 28412, "paths": ["symfony-swoole-bundle/"]}
+  "symfony-swoole-bundle-dbal": {"category": "raw", "database": "symfony-db", "port": 28412, "paths": ["symfony-swoole-bundle/"]},
+  "symfony-openswoole": {"category": "orm", "database": "symfony-db", "port": 28413, "paths": ["symfony-swoole/"]},
+  "symfony-openswoole-dbal": {"category": "raw", "database": "symfony-db", "port": 28414, "paths": ["symfony-swoole/"]}
 }

@@ -44,6 +44,8 @@ LABELS = {
     "yii3": "Yii3 + FrankenPHP",
     "symfony-swoole-bundle": "Symfony + swoole-bundle (coroutines)",
     "symfony-swoole-bundle-dbal": "Symfony + swoole-bundle (coroutines, DBAL)",
+    "symfony-openswoole": "Symfony + OpenSwoole (PHP 8.6)",
+    "symfony-openswoole-dbal": "Symfony + OpenSwoole (PHP 8.6, DBAL)",
 }
 
 def publish(directory, run_id, repository):
