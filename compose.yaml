@@ -477,7 +477,8 @@ services:
     mem_limit: 4g
     environment: &symfony-swoole-bundle-env
       DATABASE_URL: mysql://benchmark:benchmark@symfony-db:3306/benchmark
-      SWOOLE_WORKERS: '${SWOOLE_WORKERS:-4}'
+      # Empty: one worker per CPU the container may use (bin/start.sh).
+      SWOOLE_WORKERS: '${SWOOLE_BUNDLE_WORKERS:-}'
       SWOOLE_REACTORS: '1'
       SWOOLE_MAX_REQUESTS: '0'
       SWOOLE_JIT: '${SWOOLE_JIT:-disable}'

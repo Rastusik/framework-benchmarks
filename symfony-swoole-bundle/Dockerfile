@@ -32,4 +32,4 @@ RUN composer require --no-interaction --no-scripts --update-no-dev --with-all-de
         'lisachenko/z-engine:8.5.x-dev' 'openswoole/core:^26.11' 'symfony/http-client:^8.0' \
     && composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader \
     && APP_ENV=prod APP_DEBUG=0 DATABASE_URL=mysql://benchmark:benchmark@localhost:3306/benchmark php bin/console cache:warmup
-CMD ["sh", "-c", "php bin/seed.php && exec php -d opcache.jit=${SWOOLE_JIT:-disable} -d opcache.jit_buffer_size=${SWOOLE_JIT_BUFFER_SIZE:-0} bin/console swoole:server:run --env=prod --no-debug"]
+CMD ["sh", "bin/start.sh"]

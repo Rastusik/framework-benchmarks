@@ -22,6 +22,8 @@ swoole:
             max_coroutines: 10000
             max_concurrency: 50
             max_service_instances: 50
-            max_idle_service_instances: 4
+            # Every instance a worker made stays for the next request: an idle limit below the concurrency makes the
+            # worker build entity managers, connections and dispatchers again while under load.
+            max_idle_service_instances: 50
             doctrine_processor_config:
                 global_limit: 20
