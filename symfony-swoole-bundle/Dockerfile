@@ -22,6 +22,10 @@ COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensi
 COPY --from=extensions /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 RUN printf 'opcache.enable_cli=1\nopcache.validate_timestamps=0\ndate.timezone=UTC\nffi.enable=1\n' > /usr/local/etc/php/conf.d/benchmark.ini
+# With coroutines on, the tracing JIT needs more side exits than its default 8192 counters (one pool for all
+# traces) hold: once they are used up, every new trace aborts with "too many side exits", is blacklisted, and its
+# code stays in the interpreter. These limits keep the hot code compiled.
+RUN printf 'opcache.jit_max_exit_counters=65536\nopcache.jit_max_root_traces=4096\n' > /usr/local/etc/php/conf.d/jit.ini
 # swoole-bundle refuses to boot without it
 ENV APP_RUNTIME_MODE="web=1&worker=1"
 WORKDIR /app
