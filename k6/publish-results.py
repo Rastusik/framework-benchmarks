@@ -46,6 +46,8 @@ LABELS = {
     "symfony-swoole-bundle-dbal": "Symfony + swoole-bundle (coroutines, DBAL)",
     "symfony-swoole-bundle-blocking": "Symfony + swoole-bundle (no coroutines)",
     "symfony-swoole-bundle-blocking-dbal": "Symfony + swoole-bundle (no coroutines, DBAL)",
+    "symfony-swoole-bundle-object": "Symfony + swoole-bundle (coroutines, entities)",
+    "symfony-swoole-bundle-blocking-object": "Symfony + swoole-bundle (no coroutines, entities)",
 }
 
 def publish(directory, run_id, repository):

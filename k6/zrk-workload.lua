@@ -1,4 +1,4 @@
--- Same 50/20/10/20 feed/detail mix as benchmark.js.
+-- Same mix as benchmark.js: 50/20/10 feed pages, 10 chirp details and 10 likes (the one request that writes).
 local iteration = 0
 local paths = {}
 
@@ -20,9 +20,14 @@ function request()
     elseif operation == 7 then
         path = paths[3]
     else
-        local detail = math.floor(iteration / 10) * 2 + operation - 8
+        -- Four out of five use the 20 latest chirps; the fifth cycles through the latest 100.
+        local detail = math.floor(iteration / 10)
         local pool = detail % 5 < 4 and 20 or 100
         path = '/api/v1/chirps/' .. (200 - math.floor(detail / 5) % pool)
+        if operation == 9 then
+            iteration = iteration + 1
+            return wrk.format('POST', path .. '/likes')
+        end
     end
     iteration = iteration + 1
     return wrk.format('GET', path)

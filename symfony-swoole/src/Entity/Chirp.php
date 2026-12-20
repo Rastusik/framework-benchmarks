@@ -14,6 +14,9 @@ class Chirp
     #[ORM\Column(length: 255)]
     public string $text;
 
+    #[ORM\Column(type: 'integer', options: ['unsigned' => true])]
+    public int $likes;
+
     #[ORM\ManyToOne(targetEntity: Author::class)]
     #[ORM\JoinColumn(name: 'author_id', nullable: false)]
     public Author $author;
@@ -29,6 +32,7 @@ class Chirp
         return [
             'id' => $this->id,
             'text' => $this->text,
+            'likes' => $this->likes,
             'author_id' => $this->author->id,
             'created_at' => $this->createdAt?->format('Y-m-d\TH:i:s.u\Z'),
             'updated_at' => $this->updatedAt?->format('Y-m-d\TH:i:s.u\Z'),

@@ -18,7 +18,9 @@ RESULTS = ROOT / "results" / "ci"
 COMPOSE = ["docker", "compose", "-f", "compose.yaml", "-f", "compose.ci.yaml"]
 REGISTRY = json.loads((ROOT / "benchmarks.json").read_text())
 VARIANTS = {name: (entry["database"], entry["port"]) for name, entry in REGISTRY.items()}
-CATEGORIES = {"orm": "ORM", "raw": "Raw SQL / Query Builder"}
+# full: the ORM hydrates its entities or models, and the response is made from them. orm: the ORM's query API,
+# read as scalar projections or arrays. raw: SQL or a query builder.
+CATEGORIES = {"full": "Full ORM (entities / models)", "orm": "ORM (projections)", "raw": "Raw SQL / Query Builder"}
 
 
 def run(*args, **kwargs):
@@ -62,7 +64,7 @@ def validate_resources(variants, services):
     check("k6", 2, "2,3", 8)
     for variant in variants:
         if REGISTRY[variant].get("category") not in CATEGORIES:
-            raise ValueError(f"{variant}: declare an ORM or Raw SQL category")
+            raise ValueError(f"{variant}: declare a Full ORM, ORM or Raw SQL category")
         database, port = VARIANTS[variant]
         check(variant, 1, "0", 4)
         check(database, 1, "1", 4)
@@ -74,8 +76,8 @@ def validate_resources(variants, services):
             raise ValueError(f"{variant}: incorrect benchmark port")
 
 
-def fetch(variant, port, path):
-    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={
+def fetch(variant, port, path, method="GET"):
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method, headers={
         "Host": f"{variant}:8080", "Accept": "application/json", "Accept-Encoding": "gzip",
     })
     try:
@@ -105,8 +107,8 @@ def wait_ready(variant, port):
 
 
 def verify_contract(variant, port, directory):
-    def get(path):
-        status, headers, body = fetch(variant, port, path)
+    def get(path, method="GET"):
+        status, headers, body = fetch(variant, port, path, method)
         if status != 200 or headers.get("Content-Encoding") != "gzip":
             raise ValueError(
                 f"{path}: expected HTTP 200 and gzip, got {status}, "
@@ -126,6 +128,16 @@ def verify_contract(variant, port, directory):
             author, username if username is not None else f"author{author}",
         ):
             raise ValueError(f"Unexpected chirp data for ID {identifier}")
+        if type(chirp.get("likes")) is not int or chirp["likes"] < 0:
+            raise ValueError(f"Chirp {identifier} must say how many likes it has")
+
+    def verify_detail(chirp, identifier, likes=None):
+        verify_chirp(chirp, identifier)
+        # Each of the ten seeded authors wrote twenty of the 200 chirps.
+        if chirp["author"].get("chirps_count") != 20:
+            raise ValueError(f"Chirp {identifier}: its author's chirps_count must be 20")
+        if likes is not None and chirp["likes"] != likes:
+            raise ValueError(f"Chirp {identifier}: expected {likes} likes, got {chirp['likes']}")
 
     for page in range(1, 5):
         body = get(f"/api/v1/chirps?page={page}")
@@ -135,14 +147,33 @@ def verify_contract(variant, port, directory):
         for index, chirp in enumerate(rows):
             verify_chirp(chirp, 200 - (page - 1) * 50 - index)
     for identifier in range(1, 201):
-        verify_chirp(get(f"/api/v1/chirps/{identifier}"), identifier)
+        verify_detail(get(f"/api/v1/chirps/{identifier}"), identifier)
 
     # A response based on cached or hardcoded seed data must fail even if the
     # initial fixture matches. Restore the dedicated database before measuring.
     database, _ = VARIANTS[variant]
     def sql(statement):
-        compose("exec", "-T", database, "mysql", "-ubenchmark", "-pbenchmark",
-                "benchmark", "-e", statement, capture_output=True)
+        return compose("exec", "-T", database, "mysql", "-ubenchmark", "-pbenchmark", "-N",
+                       "benchmark", "-e", statement, capture_output=True).stdout
+
+    def statements():
+        counters = dict(line.split() for line in sql(
+            "SHOW GLOBAL STATUS WHERE Variable_name IN ('Com_select', 'Com_update')").splitlines())
+        return int(counters["Com_select"]), int(counters["Com_update"])
+
+    def verify_statements(path, method, selects, updates, requests=10):
+        """A request runs the statements its endpoint is to run: nothing joined into one, nothing cached."""
+        # The database's health check selects every two seconds, so a count may be a statement or two over.
+        for attempt in range(3):
+            before = statements()
+            for _ in range(requests):
+                get(path, method)
+            after = statements()
+            selected, updated = after[0] - before[0], after[1] - before[1]
+            if selects * requests <= selected <= selects * requests + 2 and updated == updates * requests:
+                return
+        raise ValueError(f"{method} {path}: expected {selects} SELECTs and {updates} UPDATEs a request, "
+                         f"got {selected / requests:.1f} and {updated / requests:.1f}")
 
     def verify_latest(text=None, username=None):
         verify_chirp(get("/api/v1/chirps/200"), 200, text, username)
@@ -157,8 +188,27 @@ def verify_contract(variant, port, directory):
         sql("UPDATE chirps SET text='Chirp 200' WHERE id=200; "
             "UPDATE authors SET username='author10' WHERE id=10;")
     verify_latest()
+
+    # A like written by one request is read by the next ones, from the chirp itself and from the feed.
+    try:
+        sql("UPDATE chirps SET likes=0;")
+        for likes in range(1, 4):
+            verify_detail(get("/api/v1/chirps/200/likes", "POST"), 200, likes)
+            verify_detail(get("/api/v1/chirps/200"), 200, likes)
+            feed = get("/api/v1/chirps")
+            if feed.get("data", feed.get("results"))[0]["likes"] != likes:
+                raise ValueError("The feed does not show a like that was just given")
+        if fetch(variant, port, "/api/v1/chirps/201/likes", "POST")[0] != 404:
+            raise ValueError("A like for a chirp that does not exist must answer 404")
+        verify_statements("/api/v1/chirps", "GET", 3, 0)
+        verify_statements("/api/v1/chirps?page=3", "GET", 3, 0)
+        verify_statements("/api/v1/chirps/150", "GET", 3, 0)
+        verify_statements("/api/v1/chirps/150/likes", "POST", 3, 1)
+    finally:
+        sql("UPDATE chirps SET likes=0;")
     (directory / "contract.json").write_text(json.dumps({
-        "variant": variant, "pages": 4, "details": 200, "fresh_database_reads": True, "valid": True,
+        "variant": variant, "pages": 4, "details": 200, "fresh_database_reads": True, "likes": True,
+        "statements_per_request": {"feed": 3, "detail": 3, "like": 4}, "valid": True,
     }, indent=2) + "\n")
 
 

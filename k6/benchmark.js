@@ -75,7 +75,8 @@ export const options = {
     feed_latest: scenario('feed_latest', 50, 'latest'),
     feed_next: scenario('feed_next', 20, 'older'),
     feed_previous: scenario('feed_previous', 10, 'previous'),
-    chirp_detail: scenario('chirp_detail', 20, 'detail'),
+    chirp_detail: scenario('chirp_detail', 10, 'detail'),
+    chirp_like: scenario('chirp_like', 10, 'like'),
   },
   maxRedirects: 0,
   systemTags: ['proto', 'status', 'method', 'name', 'group', 'scenario', 'check',
@@ -98,8 +99,8 @@ function header(headers, name) {
   return Array.isArray(value) ? value.join(', ') : String(value);
 }
 
-function get(url, name, phase = 'load') {
-  const response = http.get(url, {
+function get(url, name, phase = 'load', method = 'GET') {
+  const response = http.request(method, url, null, {
     headers: { Accept: 'application/json', 'Accept-Encoding': 'gzip' },
     timeout,
     redirects: 0,
@@ -131,8 +132,8 @@ function parsed(response) {
 
 function validChirp(chirp) {
   return chirp && Number.isSafeInteger(chirp.id) && chirp.id > 0 &&
-    typeof chirp.text === 'string' && chirp.author &&
-    Number.isSafeInteger(chirp.author.id);
+    typeof chirp.text === 'string' && Number.isSafeInteger(chirp.likes) && chirp.likes >= 0 &&
+    chirp.author && Number.isSafeInteger(chirp.author.id);
 }
 
 function pageData(body) {
@@ -193,15 +194,31 @@ export function previous(fixture) {
   checkPage(get(fixture.previous, 'GET /api/v1/chirps?page=prev'));
 }
 
-export function detail(fixture, iteration = exec.scenario.iterationInTest) {
-  // Four out of five reads use the first 20 IDs; the fifth cycles through all IDs.
+function chirpId(fixture, iteration) {
+  // Four out of five use the first 20 IDs; the fifth cycles through all IDs.
   const group = Math.floor(iteration / 5);
   const poolSize = iteration % 5 < 4 ? 20 : fixture.ids.length;
-  const id = fixture.ids[group % poolSize];
+  return fixture.ids[group % poolSize];
+}
+
+// A chirp's detail: the chirp, its author and how many chirps the author has.
+function validDetail(body, id) {
+  return !!(validChirp(body) && body.id === id && Number.isSafeInteger(body.author.chirps_count));
+}
+
+export function detail(fixture, iteration = exec.scenario.iterationInTest) {
+  const id = chirpId(fixture, iteration);
   const response = get(`${base}/api/v1/chirps/${id}`, 'GET /api/v1/chirps/{chirp}');
   const body = parsed(response);
-  check(response, { 'correct chirp detail': () => !!(validChirp(body) && body.id === id) },
-        { phase: 'load' });
+  check(response, { 'correct chirp detail': () => validDetail(body, id) }, { phase: 'load' });
+}
+
+// The one request that writes: a like, counted in the database, which the reads that follow return.
+export function like(fixture, iteration = exec.scenario.iterationInTest) {
+  const id = chirpId(fixture, iteration);
+  const response = get(`${base}/api/v1/chirps/${id}/likes`, 'POST /api/v1/chirps/{chirp}/likes', 'load', 'POST');
+  const body = parsed(response);
+  check(response, { 'liked chirp': () => validDetail(body, id) && body.likes > 0 }, { phase: 'load' });
 }
 
 export function mixed(fixture) {
@@ -210,5 +227,6 @@ export function mixed(fixture) {
   if (operation < 5) return latest();
   if (operation < 7) return older(fixture);
   if (operation === 7) return previous(fixture);
-  return detail(fixture, Math.floor(iteration / 10) * 2 + operation - 8);
+  const turn = Math.floor(iteration / 10);
+  return operation === 8 ? detail(fixture, turn) : like(fixture, turn);
 }

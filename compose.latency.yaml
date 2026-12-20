@@ -19,7 +19,7 @@ x-latency: &latency
     DELAY_US: '${DELAY_US:-250}'
     SPIN: '${SPIN:-0}'
 x-behind-latency: &behind-latency
-  command: --port=3307
+  command: --port=3307 --innodb-flush-log-at-trx-commit=2 --sync-binlog=0
 services:
   symfony-db-latency:
     <<: *latency

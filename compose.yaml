@@ -1,6 +1,8 @@
 name: chirper-benchmark
 x-database: &database
   image: mysql:8.4
+  # A like is committed without waiting for the disk, so that the runners are measured and not the host's storage.
+  command: --innodb-flush-log-at-trx-commit=2 --sync-binlog=0
   cpus: 1
   mem_limit: 4g
   environment:
@@ -493,6 +495,12 @@ services:
       <<: *symfony-swoole-bundle-env
       BENCHMARK_HYDRATION: raw
     ports: ['127.0.0.1:28412:8080']
+  symfony-swoole-bundle-object:
+    <<: *symfony-swoole-bundle
+    environment:
+      <<: *symfony-swoole-bundle-env
+      BENCHMARK_HYDRATION: object
+    ports: ['127.0.0.1:28415:8080']
   # The same application and bundle with coroutines off: blocking workers, as many as the plain Swoole runner has.
   symfony-swoole-bundle-blocking: &symfony-swoole-bundle-blocking
     build:
@@ -517,6 +525,12 @@ services:
       <<: *symfony-swoole-bundle-blocking-env
       BENCHMARK_HYDRATION: raw
     ports: ['127.0.0.1:28414:8080']
+  symfony-swoole-bundle-blocking-object:
+    <<: *symfony-swoole-bundle-blocking
+    environment:
+      <<: *symfony-swoole-bundle-blocking-env
+      BENCHMARK_HYDRATION: object
+    ports: ['127.0.0.1:28416:8080']
   symfony-frankenphp-dbal:
     build:
       context: ./symfony-swoole

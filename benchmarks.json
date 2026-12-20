@@ -17,9 +17,9 @@
   "webman-orm": {"category": "orm", "database": "webman-db", "port": 28391, "paths": ["workerman-webman/"]},
   "webman-swoole-orm": {"category": "orm", "database": "webman-db", "port": 28392, "paths": ["workerman-webman/"]},
   "webman-swow-orm": {"category": "orm", "database": "webman-db", "port": 28393, "paths": ["workerman-webman/"]},
-  "symfony-object": {"category": "orm", "database": "symfony-db", "port": 28397, "paths": ["symfony-swoole/"]},
-  "symfony-frankenphp-object": {"category": "orm", "database": "symfony-db", "port": 28398, "paths": ["symfony-swoole/"]},
-  "symfony-php-object": {"category": "orm", "database": "symfony-php-db", "port": 28399, "paths": ["symfony-php/"]},
+  "symfony-object": {"category": "full", "database": "symfony-db", "port": 28397, "paths": ["symfony-swoole/"]},
+  "symfony-frankenphp-object": {"category": "full", "database": "symfony-db", "port": 28398, "paths": ["symfony-swoole/"]},
+  "symfony-php-object": {"category": "full", "database": "symfony-php-db", "port": 28399, "paths": ["symfony-php/"]},
   "fastlara-projection": {"category": "raw", "database": "fastlara-projection-db", "port": 28403, "paths": ["laravel-php/"]},
   "laravel-classic": {"category": "orm", "database": "laravel-classic-db", "port": 28395, "paths": ["laravel-php/"]},
   "fastlara-classic": {"category": "orm", "database": "fastlara-classic-db", "port": 28396, "paths": ["laravel-php/"]},
@@ -32,5 +32,7 @@
   "symfony-swoole-bundle": {"category": "orm", "database": "symfony-db", "port": 28411, "paths": ["symfony-swoole-bundle/"]},
   "symfony-swoole-bundle-dbal": {"category": "raw", "database": "symfony-db", "port": 28412, "paths": ["symfony-swoole-bundle/"]},
   "symfony-swoole-bundle-blocking": {"category": "orm", "database": "symfony-db", "port": 28413, "paths": ["symfony-swoole-bundle/"]},
-  "symfony-swoole-bundle-blocking-dbal": {"category": "raw", "database": "symfony-db", "port": 28414, "paths": ["symfony-swoole-bundle/"]}
+  "symfony-swoole-bundle-blocking-dbal": {"category": "raw", "database": "symfony-db", "port": 28414, "paths": ["symfony-swoole-bundle/"]},
+  "symfony-swoole-bundle-object": {"category": "full", "database": "symfony-db", "port": 28415, "paths": ["symfony-swoole-bundle/"]},
+  "symfony-swoole-bundle-blocking-object": {"category": "full", "database": "symfony-db", "port": 28416, "paths": ["symfony-swoole-bundle/"]}
 }
