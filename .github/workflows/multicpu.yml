@@ -90,7 +90,7 @@ jobs:
         # Every shard as it is and again behind the database latency, each on a runner of its own.
         db_latency_us: ${{ fromJSON(needs.select.outputs.latencies) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.same_runner && 355 || 180 }}
+    timeout-minutes: ${{ inputs.same_runner && 355 || 300 }}
     steps:
       - uses: actions/checkout@v7
         with:
