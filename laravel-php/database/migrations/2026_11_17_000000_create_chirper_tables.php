@@ -17,6 +17,7 @@ return new class extends Migration
         Schema::create('chirps', function (Blueprint $table): void {
             $table->id();
             $table->string('text');
+            $table->unsignedInteger('likes')->default(0);
             $table->foreignId('author_id')->constrained();
             $table->timestamps();
         });

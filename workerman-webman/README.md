@@ -21,7 +21,7 @@ Caddy terminates gzip and reverse-proxies to webman on `127.0.0.1:8081`
 | `DB_CONNECTION_SOURCE` | `pooled` | Plugin connection strategy: `per-context` \| `pooled` \| `process-shared`. |
 | `DB_MIN_CONNECTIONS` / `DB_MAX_CONNECTIONS` | `1` / `20` | Pool bounds per worker (pooled source). |
 | `DB_HOST` / `DB_PORT` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` | see `config/plugin/klobanov/cycle-orm/config.php` | MySQL connection. |
-| `BENCHMARK_HYDRATION` | `object` (`scalar` in compose) | `object` — Cycle ORM entity hydration with eager `load('author')`; `scalar` — raw SQL join through `Cycle::database()` with array rows, like the other frameworks' scalar mode. |
+| `BENCHMARK_HYDRATION` | `object` (`scalar` in compose) | `object` — Cycle ORM entity hydration, the authors loaded by a query of their own (`load('author')`, `WHERE id IN (...)`); `scalar` — SQL through `Cycle::database()` with array rows. Either way the feed and a chirp run three SELECTs each and `POST /api/v1/chirps/{id}/likes` an atomic `UPDATE` first, all on the request's one pooled connection. |
 | `DATABASE_URL` | — | Used by `bin/seed.php` only (same schema/seed as the other apps: 10 authors, 200 chirps). |
 
 The ORM schema is compiled per worker from entity attributes and cached in

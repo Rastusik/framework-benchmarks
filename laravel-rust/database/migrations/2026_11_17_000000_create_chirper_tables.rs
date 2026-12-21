@@ -13,6 +13,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("chirps", |table| {
             table.id();
             table.string("text");
+            table.integer("likes").unsigned().default(0);
             table.foreign_id("author_id").constrained();
             table.timestamps();
         })

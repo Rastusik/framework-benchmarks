@@ -10,6 +10,15 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
 use Yiisoft\Router\CurrentRoute;
 
+/**
+ * Every endpoint runs several statements, as an application's does:
+ *
+ *   GET  /api/v1/chirps             the count, the page, the page's authors (with('author'))    3 SELECTs
+ *   GET  /api/v1/chirps/{id}        the chirp, its author, how many chirps the author has       3 SELECTs
+ *   POST /api/v1/chirps/{id}/likes  one more like (an atomic UPDATE), then the chirp as above   1 UPDATE, 3 SELECTs
+ *
+ * All of it through ActiveRecord: the records are hydrated and the response is made from them.
+ */
 final class ChirpAction
 {
     public function health(DataResponseFactoryInterface $factory): ResponseInterface
@@ -49,10 +58,32 @@ final class ChirpAction
 
     public function show(CurrentRoute $route, DataResponseFactoryInterface $factory): ResponseInterface
     {
-        $chirp = Chirp::query()->with('author')->where(['id' => (int) $route->getArgument('id')])->one();
-        return $chirp === null
-            ? $factory->createResponse(['message' => 'Not found'])->withStatus(404)
-            : $factory->createResponse(self::serializeChirp($chirp));
+        return self::detail((int) $route->getArgument('id'), $factory);
+    }
+
+    public function like(CurrentRoute $route, DataResponseFactoryInterface $factory): ResponseInterface
+    {
+        $id = (int) $route->getArgument('id');
+        // Counted in the database, so two requests at once never lose a like.
+        $liked = (new Chirp())->updateAllCounters(['likes' => 1], ['id' => $id]);
+        return $liked === 0 ? self::notFound($factory) : self::detail($id, $factory);
+    }
+
+    private static function detail(int $id, DataResponseFactoryInterface $factory): ResponseInterface
+    {
+        $chirp = Chirp::query()->where(['id' => $id])->one();
+        if ($chirp === null) {
+            return self::notFound($factory);
+        }
+        // Reading the author loads the record the chirp refers to.
+        $data = self::serializeChirp($chirp);
+        $data['author']['chirps_count'] = (int) Chirp::query()->where(['author_id' => $chirp->author_id])->count();
+        return $factory->createResponse($data);
+    }
+
+    private static function notFound(DataResponseFactoryInterface $factory): ResponseInterface
+    {
+        return $factory->createResponse(['message' => 'Not found'])->withStatus(404);
     }
 
     private static function serializeChirp(Chirp $chirp): array
@@ -61,6 +92,7 @@ final class ChirpAction
         return [
             'id' => (int) $chirp->id,
             'text' => $chirp->text,
+            'likes' => (int) $chirp->likes,
             'author_id' => (int) $chirp->author_id,
             'created_at' => self::timestamp($chirp->created_at),
             'updated_at' => self::timestamp($chirp->updated_at),

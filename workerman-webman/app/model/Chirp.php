@@ -17,7 +17,13 @@ class Chirp
     #[Column(type: 'string')]
     public string $text;
 
-    #[BelongsTo(target: Author::class)]
+    #[Column(type: 'integer', default: 0)]
+    public int $likes = 0;
+
+    #[Column(type: 'bigInteger')]
+    public int $author_id;
+
+    #[BelongsTo(target: Author::class, innerKey: 'author_id')]
     public Author $author;
 
     #[Column(type: 'datetime', nullable: true)]
@@ -31,7 +37,8 @@ class Chirp
         return [
             'id' => $this->id,
             'text' => $this->text,
-            'author_id' => $this->author->id,
+            'likes' => $this->likes,
+            'author_id' => $this->author_id,
             'created_at' => $this->created_at?->format('Y-m-d\TH:i:s.u\Z'),
             'updated_at' => $this->updated_at?->format('Y-m-d\TH:i:s.u\Z'),
             'author' => $this->author->toArray(),

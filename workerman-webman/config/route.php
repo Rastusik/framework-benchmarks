@@ -7,3 +7,4 @@ use app\controller\ChirpController;
 
 Route::get('/api/v1/chirps', [ChirpController::class, 'index']);
 Route::get('/api/v1/chirps/{id:\d+}', [ChirpController::class, 'show']);
+Route::post('/api/v1/chirps/{id:\d+}/likes', [ChirpController::class, 'like']);

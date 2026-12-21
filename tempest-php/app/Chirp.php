@@ -13,6 +13,8 @@ final class Chirp
 {
     public PrimaryKey $id;
     public string $text;
+    public int $likes = 0;
+    public int $author_id;
     public ?string $created_at = null;
     public ?string $updated_at = null;
 

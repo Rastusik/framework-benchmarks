@@ -11,6 +11,7 @@ final class Chirp extends ActiveRecord
 {
     public int|string $id;
     public string $text;
+    public int|string $likes = 0;
     public int|string $author_id;
     public \DateTimeInterface|string|null $created_at = null;
     public \DateTimeInterface|string|null $updated_at = null;

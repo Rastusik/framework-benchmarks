@@ -163,6 +163,9 @@ def verify_contract(variant, port, directory):
 
     def verify_statements(path, method, selects, updates, requests=10):
         """A request runs the statements its endpoint is to run: nothing joined into one, nothing cached."""
+        # A runner whose framework checks its kept connection with a SELECT before every request says so in
+        # benchmarks.json (extra_selects).
+        selects += REGISTRY[variant].get("extra_selects", 0)
         # The database's health check selects every two seconds, so a count may be a statement or two over.
         for attempt in range(3):
             before = statements()

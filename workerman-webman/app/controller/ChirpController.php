@@ -5,17 +5,27 @@ declare(strict_types=1);
 namespace app\controller;
 
 use app\model\Chirp;
+use Cycle\Database\Injection\Expression;
 use Cycle\ORM\Select\Options\JoinableLoadOptions;
 use Cycle\ORM\Select\Options\LoadMethod;
 use KLobanov\CycleOrm\Cycle;
 use support\Request;
 use support\Response;
 
+/**
+ * Every endpoint runs several statements, as an application's does:
+ *
+ *   GET  /api/v1/chirps             the count, the page, the page's authors                     3 SELECTs
+ *   GET  /api/v1/chirps/{id}        the chirp, its author, how many chirps the author has       3 SELECTs
+ *   POST /api/v1/chirps/{id}/likes  one more like (an atomic UPDATE), then the chirp as above   1 UPDATE, 3 SELECTs
+ *
+ * BENCHMARK_HYDRATION says how: object hydrates Cycle ORM entities, scalar sends SQL through Cycle's database layer.
+ */
 final class ChirpController
 {
     private const PER_PAGE = 50;
-    private const PROJECTION = 'chirps.id, chirps.text, chirps.author_id, chirps.created_at, chirps.updated_at, '
-        . 'authors.username, authors.created_at AS author_created_at, authors.updated_at AS author_updated_at';
+    private const CHIRP_SQL = 'SELECT id, text, likes, author_id, created_at, updated_at FROM chirps';
+    private const AUTHOR_SQL = 'SELECT id, username, created_at, updated_at FROM authors';
 
     private readonly string $hydration;
 
@@ -33,7 +43,7 @@ final class ChirpController
         $total = $this->count();
         $last = max(1, (int) ceil($total / self::PER_PAGE));
         $data = $this->hydration === 'scalar'
-            ? array_map(self::serializeRow(...), $this->scalarRows(($page - 1) * self::PER_PAGE))
+            ? $this->scalarRows(($page - 1) * self::PER_PAGE)
             : array_map(static fn (Chirp $chirp): array => $chirp->toArray(), $this->entityRows(($page - 1) * self::PER_PAGE));
 
         $path = '/api/v1/chirps';
@@ -64,22 +74,47 @@ final class ChirpController
     public function show(Request $request, int $id): Response
     {
         if ($this->hydration === 'scalar') {
-            $rows = Cycle::database()->query(
-                'SELECT ' . self::PROJECTION . ' FROM chirps INNER JOIN authors ON authors.id = chirps.author_id WHERE chirps.id = ?',
-                [$id],
-            )->fetchAll();
-            $chirp = isset($rows[0]) ? self::serializeRow($rows[0]) : null;
+            $database = Cycle::database();
+            $chirp = $database->query(self::CHIRP_SQL . ' WHERE id = ?', [$id])->fetchAll()[0] ?? null;
+            if ($chirp === null) {
+                return self::notFound();
+            }
+            $author = $database->query(self::AUTHOR_SQL . ' WHERE id = ?', [$chirp['author_id']])->fetchAll()[0];
+            $data = self::serializeRow($chirp, $author);
+            $data['author']['chirps_count'] = (int) $database
+                ->query('SELECT COUNT(*) AS aggregate FROM chirps WHERE author_id = ?', [$chirp['author_id']])
+                ->fetchAll()[0]['aggregate'];
         } else {
-            $entity = Cycle::orm()
-                ->getRepository(Chirp::class)
-                ->select()
-                ->load('author', new JoinableLoadOptions(method: LoadMethod::SingleQuery))
+            $chirps = Cycle::orm()->getRepository(Chirp::class);
+            /** @var Chirp|null $chirp */
+            $chirp = $chirps->select()
+                ->load('author', new JoinableLoadOptions(method: LoadMethod::OuterQuery))
                 ->where('id', $id)
                 ->fetchOne();
-            $chirp = $entity?->toArray();
+            if ($chirp === null) {
+                return self::notFound();
+            }
+            $data = $chirp->toArray();
+            $data['author']['chirps_count'] = $chirps->select()->where('author_id', $chirp->author_id)->count();
         }
 
-        return $chirp !== null ? json($chirp) : json(['message' => 'Not found'])->withStatus(404);
+        return json($data);
+    }
+
+    public function like(Request $request, int $id): Response
+    {
+        // Counted in the database, so two requests at once never lose a like. Cycle::database() is the request's
+        // own connection out of the pool: the reads that follow run on it too, and the request's end gives it back.
+        $liked = $this->hydration === 'scalar'
+            ? Cycle::database()->execute('UPDATE chirps SET likes = likes + 1 WHERE id = ?', [$id])
+            : Cycle::database()->update('chirps')->set('likes', new Expression('likes + 1'))->where('id', $id)->run();
+
+        return $liked === 0 ? self::notFound() : $this->show($request, $id);
+    }
+
+    private static function notFound(): Response
+    {
+        return json(['message' => 'Not found'])->withStatus(404);
     }
 
     private function count(): int
@@ -91,13 +126,22 @@ final class ChirpController
         return Cycle::orm()->getRepository(Chirp::class)->select()->count();
     }
 
-    /** @return array<int, array<string, mixed>> */
+    /** @return list<array<string, mixed>> */
     private function scalarRows(int $offset): array
     {
-        return Cycle::database()->query(
-            'SELECT ' . self::PROJECTION . ' FROM chirps INNER JOIN authors ON authors.id = chirps.author_id'
-            . ' ORDER BY chirps.id DESC LIMIT ' . self::PER_PAGE . ' OFFSET ' . $offset,
-        )->fetchAll();
+        $database = Cycle::database();
+        $chirps = $database->query(self::CHIRP_SQL . ' ORDER BY id DESC LIMIT ' . self::PER_PAGE . ' OFFSET ' . $offset)->fetchAll();
+        if ($chirps === []) {
+            return [];
+        }
+        // The page's authors in one query.
+        $ids = array_values(array_unique(array_map(static fn (array $chirp): int => (int) $chirp['author_id'], $chirps)));
+        $authors = [];
+        foreach ($database->query(self::AUTHOR_SQL . ' WHERE id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')', $ids)->fetchAll() as $author) {
+            $authors[(int) $author['id']] = $author;
+        }
+
+        return array_map(static fn (array $chirp): array => self::serializeRow($chirp, $authors[(int) $chirp['author_id']]), $chirps);
     }
 
     /** @return array<int, Chirp> */
@@ -107,7 +151,8 @@ final class ChirpController
             ...Cycle::orm()
                 ->getRepository(Chirp::class)
                 ->select()
-                ->load('author', new JoinableLoadOptions(method: LoadMethod::SingleQuery))
+                // A query of its own for the page's authors (WHERE id IN (...)), not a join.
+                ->load('author', new JoinableLoadOptions(method: LoadMethod::OuterQuery))
                 ->orderBy('id', 'DESC')
                 ->offset($offset)
                 ->limit(self::PER_PAGE)
@@ -115,19 +160,20 @@ final class ChirpController
         ];
     }
 
-    private static function serializeRow(array $row): array
+    private static function serializeRow(array $row, array $author): array
     {
         return [
             'id' => (int) $row['id'],
             'text' => $row['text'],
+            'likes' => (int) $row['likes'],
             'author_id' => (int) $row['author_id'],
             'created_at' => self::timestamp($row['created_at']),
             'updated_at' => self::timestamp($row['updated_at']),
             'author' => [
-                'id' => (int) $row['author_id'],
-                'username' => $row['username'],
-                'created_at' => self::timestamp($row['author_created_at']),
-                'updated_at' => self::timestamp($row['author_updated_at']),
+                'id' => (int) $author['id'],
+                'username' => $author['username'],
+                'created_at' => self::timestamp($author['created_at']),
+                'updated_at' => self::timestamp($author['updated_at']),
             ],
         ];
     }

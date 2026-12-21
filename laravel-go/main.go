@@ -19,9 +19,11 @@ func main() {
 				if os.Getenv("BENCHMARK_HYDRATION") == "raw" {
 					route.Get("/chirps", rawIndex)
 					route.Get("/chirps/{id}", rawShow)
+					route.Post("/chirps/{id}/likes", rawLike)
 				} else {
 					route.Get("/chirps", index)
 					route.Get("/chirps/{id}", show)
+					route.Post("/chirps/{id}/likes", like)
 				}
 			},
 		},

@@ -69,6 +69,12 @@ Median of three 60-second measurements per CPU profile.
 | Load generator | 1 vCPU (zrk 3.0.5) |
 
 - Identical datasets and API contracts.
+- Every request runs several statements, and one request in ten writes. The mix is 50% latest feed page, 20% next page, 10% previous page, 10% chirp detail and 10% likes:
+  - `GET /api/v1/chirps`: the count, the page of 50 chirps and that page's authors (3 SELECTs).
+  - `GET /api/v1/chirps/{id}`: the chirp, its author and how many chirps the author has (3 SELECTs).
+  - `POST /api/v1/chirps/{id}/likes`: one more like, counted in the database (1 UPDATE), then the chirp as above (3 SELECTs). The reads that follow return it.
+- The contract check reads MySQL's statement counters around each endpoint, so a runner that joins, caches or skips a statement fails, and it checks that a like given by one request is read by the next.
+- MySQL commits without waiting for the disk (`innodb_flush_log_at_trx_commit=2`, `sync_binlog=0`), so the likes measure the runners and not the host's storage.
 - 15-second warmup, 60-second measurements, three repetitions on parallel runners.
 - Closed-loop throughput with 40 concurrent clients and no RPS cap; fixed-rate latency at 50 RPS.
 - Median RPS, p95/p99 latency, CPU per request and peak memory.
@@ -99,7 +105,7 @@ DELAY_US=250 docker compose -f compose.yaml -f compose.latency.yaml up -d symfon
 ```
 
 Both workflows measure every runner twice, each on runners of its own: as it is, and with a 250 µs round trip
-(their `db_latency_us` input; 0 skips it). Each summary, and the published results, then have a second ORM and Raw SQL
+(their `db_latency_us` input; 0 skips it). Each summary, and the published results, then have a second set of
 table with the latency. GitHub's runners differ in CPU, so the two halves of a shard can land on different machines:
 compare rankings within a table, or dispatch the multi-CPU workflow with `same_runner`, which measures both latencies
 back to back on each runner (`--db-latency-us 0,250`) and takes twice as long. The proxy shares the database's CPU and logs every ten seconds how late its replies went out. It sleeps on a timer until a reply is due;
@@ -110,7 +116,7 @@ on a virtual machine whose timers wake up late, `SPIN=1` makes it busy-poll inst
 - Production-grade implementations must use normal HTTP routing, request handling and JSON serialization.
 - Each request must query the database. Hardcoded responses and caching query results or HTTP responses are prohibited.
 - Every implementation must pass response validation, including JSON, gzip, all 200 seeded records and live database updates.
-- **ORM:** queries go through an ORM, including ORM-generated scalar projections. **Raw SQL / Query Builder:** direct SQL, DBAL and query builders without ORM hydration. Results are ranked separately.
+- **Full ORM:** the ORM hydrates its entities or models (Doctrine entities, Eloquent models, ...) and the response is made from them. **ORM (projections):** the ORM's query API, read as scalar projections or arrays without hydrating objects. **Raw SQL / Query Builder:** direct SQL, DBAL and query builders. Results are ranked separately.
 - Prepared statements, connection pools, JIT, eager loading and production-safe framework optimizations are allowed.
 - Within each repetition, all implementations run sequentially on the same runner.
 - Failed requests, checks or dropped iterations invalidate a trial.
