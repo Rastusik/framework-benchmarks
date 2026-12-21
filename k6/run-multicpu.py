@@ -20,6 +20,9 @@ SPEC = importlib.util.spec_from_file_location('benchmark_labels', ROOT / 'k6/pub
 labels = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(labels)
 RESULTS = ROOT / 'results/multicpu'
+# Every request runs several statements, so the database has two CPUs: on one it, and not the runner, would set the
+# pace of the fastest runners. The generator, which needs about a tenth of a CPU, shares the second.
+DATABASE_CPUS, DATABASE_CPUSET = 2, '2,3'
 
 
 def measure(variant, port, cpus, phase, duration, directory, app, db, binary, paths):
@@ -58,7 +61,7 @@ def measure(variant, port, cpus, phase, duration, directory, app, db, binary, pa
                        and not any(report['errors'].values())
                        and (phase != 'latency' or report['rate_ratio'] >= 0.98))
     result['generator_headroom'] = client_cpu < 85
-    result['database_headroom'] = result['db_cpu_percent'] < 85
+    result['database_headroom'] = result['db_cpu_percent'] < 85 * DATABASE_CPUS
     print(json.dumps(result), flush=True)
     return result
 
@@ -120,8 +123,8 @@ def main():
             files = ['-f', str(ROOT / 'compose.yaml')]
             if latency:
                 files += ['-f', str(ROOT / 'compose.latency.yaml')]
-                # A database's proxy shares its CPU, as the network stack of a database server would.
-                services = {**services, **{ci.VARIANTS[v][0] + '-latency': {'cpuset': '2'} for v in variants}}
+                # A database's proxy shares its CPUs, as the network stack of a database server would.
+                services = {**services, **{ci.VARIANTS[v][0] + '-latency': {'cpuset': DATABASE_CPUSET} for v in variants}}
             override.write_text(json.dumps({'services': services}))
             ci.COMPOSE = ['docker', 'compose', *files, '-f', str(override)]
             os.environ['DELAY_US'] = str(latency)
@@ -139,7 +142,7 @@ def main():
                     for variant in variants:
                         db, _ = ci.VARIANTS[variant]
                         services[variant] = {'cpus': cpus, 'cpuset': '0' if cpus == 1 else '0,1'}
-                        services[db] = {'cpus': 1, 'cpuset': '2'}
+                        services[db] = {'cpus': DATABASE_CPUS, 'cpuset': DATABASE_CPUSET}
                     use(0, services)
                     resolved = json.loads(ci.compose('config', '--format', 'json', capture_output=True).stdout)['services']
                     for name, limits in services.items():

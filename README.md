@@ -2,9 +2,9 @@
 
 An open, community-driven benchmark project comparing web frameworks, runtimes, and programming languages under identical workloads and resource constraints.
 
-[Explore the interactive benchmark tables](https://ihxnnxs.github.io/framework-benchmarks/).
+[Explore the interactive benchmark tables](https://rastusik.github.io/framework-benchmarks/).
 
-[![Benchmarks](https://github.com/ihxnnxs/framework-benchmarks/actions/workflows/multicpu.yml/badge.svg)](https://github.com/ihxnnxs/framework-benchmarks/actions/workflows/multicpu.yml)
+[![Benchmarks](https://github.com/Rastusik/framework-benchmarks/actions/workflows/multicpu.yml/badge.svg)](https://github.com/Rastusik/framework-benchmarks/actions/workflows/multicpu.yml)
 
 ## Results
 
@@ -129,8 +129,8 @@ Median of three 60-second measurements per CPU profile.
 | Resource | Allocation |
 | --- | --- |
 | Application | 1 or 2 vCPU / 4 GiB |
-| Database | 1 vCPU / 4 GiB |
-| Load generator | 1 vCPU (zrk 3.0.5) |
+| Database | 2 vCPU / 4 GiB |
+| Load generator | 1 vCPU (zrk 3.0.5), shared with the database |
 
 - Identical datasets and API contracts.
 - Every request runs several statements, and one request in ten writes. The mix is 50% latest feed page, 20% next page, 10% previous page, 10% chirp detail and 10% likes:
@@ -151,7 +151,7 @@ Symfony + swoole-bundle (no coroutines) is the same image built with coroutines 
 
 ## Multi-CPU profile
 
-The [multi-CPU workflow](.github/workflows/multicpu.yml) compares 1 and 2 application vCPUs on the same free four-vCPU runner, keeping MySQL pinned to CPU 2 and zrk 3.0.5 to CPU 3. Both profiles use the same 40 concurrent connections and 50 RPS fixed-rate latency test. Full response contract validation runs before each measurement; during load zrk checks status, gzip and content type. Vary is checked in the full contract because zrk’s Lua API collapses repeated header fields. Generator and database utilization are reported, and trials with either reaching 85% are flagged as potentially limited. Three repetitions run in parallel, each comparing all selected variants sequentially on the same runner: first the complete 1-vCPU pass, then the complete 2-vCPU pass. In both passes zrk stays on one CPU with one load thread; the unused CPU in the single-core pass remains outside the application, database and generator allocations. The combined report has separate ORM and Raw SQL tables, with every value shown as `1 vCPU / 2 vCPU`. Previous single-core k6 results are available in the [historical benchmark run](https://github.com/ihxnnxs/framework-benchmarks/actions/runs/48231214173).
+The [multi-CPU workflow](.github/workflows/multicpu.yml) compares 1 and 2 application vCPUs on the same free four-vCPU runner, keeping MySQL pinned to CPUs 2 and 3 and zrk 3.0.5 to CPU 3. MySQL has two CPUs because every request runs several statements: on one, the database and not the runner would set the pace of the fastest runners. zrk needs about a tenth of a CPU and shares the second one. Both profiles use the same 40 concurrent connections and 50 RPS fixed-rate latency test. Full response contract validation runs before each measurement; during load zrk checks status, gzip and content type. Vary is checked in the full contract because zrk’s Lua API collapses repeated header fields. Generator and database utilization are reported, and trials with either reaching 85% of what it may use are flagged as potentially limited. Three repetitions run in parallel, each comparing all selected variants sequentially on the same runner: first the complete 1-vCPU pass, then the complete 2-vCPU pass. In both passes zrk stays on one CPU with one load thread; the unused CPU in the single-core pass remains outside the application, database and generator allocations. The combined report has separate ORM and Raw SQL tables, with every value shown as `1 vCPU / 2 vCPU`. Previous single-core k6 results are available in the [historical benchmark run](https://github.com/ihxnnxs/framework-benchmarks/actions/runs/48231214173).
 
 ## Database latency
 
