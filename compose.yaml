@@ -29,6 +29,10 @@ x-webman-env: &webman-env
   DB_CONNECTION_SOURCE: '${DB_CONNECTION_SOURCE:-pooled}'
   BENCHMARK_HYDRATION: '${BENCHMARK_HYDRATION:-scalar}'
 services:
+  laravel-swoole-db:
+    <<: *database
+  laravel-nitromethane-db:
+    <<: *database
   symfony-db:
     <<: *database
   symfony-php-db:
@@ -624,6 +628,80 @@ services:
     depends_on:
       yii3-db: {condition: service_healthy}
     ports: ['127.0.0.1:28406:8080']
+  # Laravel Octane on Swoole: four blocking workers, one request each.
+  laravel-swoole: &laravel-swoole
+    build:
+      context: .
+      dockerfile: laravel-swoole/Dockerfile
+    cpus: 1
+    mem_limit: 4g
+    environment: &laravel-swoole-env
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+      APP_URL: http://laravel-swoole:8080
+      DB_CONNECTION: mysql
+      DB_HOST: laravel-swoole-db
+      DB_DATABASE: benchmark
+      DB_USERNAME: benchmark
+      DB_PASSWORD: benchmark
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      OCTANE_SERVER: swoole
+      OCTANE_WORKERS: '4'
+      BENCHMARK_CPU_PROFILE: 'false'
+      BENCHMARK_PROJECTION: 'false'
+      LARAVEL_JIT: '${LARAVEL_JIT:-tracing}'
+      LARAVEL_JIT_BUFFER_SIZE: '${LARAVEL_JIT_BUFFER_SIZE:-64M}'
+    depends_on:
+      laravel-swoole-db: {condition: service_healthy}
+    ports: ['127.0.0.1:28417:8080']
+  laravel-swoole-projection:
+    <<: *laravel-swoole
+    environment:
+      <<: *laravel-swoole-env
+      APP_URL: http://laravel-swoole-projection:8080
+      BENCHMARK_PROJECTION: 'true'
+    ports: ['127.0.0.1:28418:8080']
+  # Laravel on Nitromethane: one OpenSwoole worker per CPU, many requests at once with coroutines, up to 50 pooled
+  # connections a worker.
+  laravel-nitromethane: &laravel-nitromethane
+    build:
+      context: .
+      dockerfile: laravel-nitromethane/Dockerfile
+    cpus: 1
+    mem_limit: 4g
+    environment: &laravel-nitromethane-env
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+      APP_URL: http://laravel-nitromethane:8080
+      DB_CONNECTION: mysql
+      DB_HOST: laravel-nitromethane-db
+      DB_DATABASE: benchmark
+      DB_USERNAME: benchmark
+      DB_PASSWORD: benchmark
+      LOG_CHANNEL: stderr
+      LOG_LEVEL: warning
+      NITRO_MODE: base
+      # Empty: one worker per CPU the container may use (start.sh).
+      NITRO_WORKERS: '${NITRO_WORKERS:-}'
+      NITRO_POOL_SIZE: '50'
+      NITRO_MAX_CONCURRENT_REQUESTS: '50'
+      BENCHMARK_CPU_PROFILE: 'false'
+      BENCHMARK_PROJECTION: 'false'
+      LARAVEL_JIT: '${LARAVEL_JIT:-tracing}'
+      LARAVEL_JIT_BUFFER_SIZE: '${LARAVEL_JIT_BUFFER_SIZE:-64M}'
+    depends_on:
+      laravel-nitromethane-db: {condition: service_healthy}
+    ports: ['127.0.0.1:28419:8080']
+  laravel-nitromethane-projection:
+    <<: *laravel-nitromethane
+    environment:
+      <<: *laravel-nitromethane-env
+      APP_URL: http://laravel-nitromethane-projection:8080
+      BENCHMARK_PROJECTION: 'true'
+    ports: ['127.0.0.1:28420:8080']
   k6:
     image: grafana/k6:2.3.0
     profiles: [tools]

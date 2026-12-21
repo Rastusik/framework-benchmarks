@@ -1,0 +1,7 @@
+**
+!laravel-php/
+!laravel-php/**
+laravel-php/vendor/
+laravel-php/.env
+!laravel-nitromethane/
+!laravel-nitromethane/start.sh

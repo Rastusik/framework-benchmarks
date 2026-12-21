@@ -33,6 +33,18 @@ services:
   symfony-php-db:
     <<: *behind-latency
     network_mode: service:symfony-php-db-latency
+  laravel-swoole-db-latency:
+    <<: *latency
+    networks: {default: {aliases: [laravel-swoole-db]}}
+  laravel-swoole-db:
+    <<: *behind-latency
+    network_mode: service:laravel-swoole-db-latency
+  laravel-nitromethane-db-latency:
+    <<: *latency
+    networks: {default: {aliases: [laravel-nitromethane-db]}}
+  laravel-nitromethane-db:
+    <<: *behind-latency
+    network_mode: service:laravel-nitromethane-db-latency
   laravel-db-latency:
     <<: *latency
     networks: {default: {aliases: [laravel-db]}}

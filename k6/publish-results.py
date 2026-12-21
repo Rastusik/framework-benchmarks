@@ -48,6 +48,10 @@ LABELS = {
     "symfony-swoole-bundle-blocking-dbal": "Symfony + swoole-bundle (no coroutines, DBAL)",
     "symfony-swoole-bundle-object": "Symfony + swoole-bundle (coroutines, entities)",
     "symfony-swoole-bundle-blocking-object": "Symfony + swoole-bundle (no coroutines, entities)",
+    "laravel-swoole": "Laravel + Octane (Swoole)",
+    "laravel-swoole-projection": "Laravel + Octane (Swoole, projection)",
+    "laravel-nitromethane": "Laravel + Nitromethane (coroutines)",
+    "laravel-nitromethane-projection": "Laravel + Nitromethane (coroutines, projection)",
 }
 
 def publish(directory, run_id, repository):

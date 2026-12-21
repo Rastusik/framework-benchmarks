@@ -34,5 +34,9 @@
   "symfony-swoole-bundle-blocking": {"category": "orm", "database": "symfony-db", "port": 28413, "paths": ["symfony-swoole-bundle/"]},
   "symfony-swoole-bundle-blocking-dbal": {"category": "raw", "database": "symfony-db", "port": 28414, "paths": ["symfony-swoole-bundle/"]},
   "symfony-swoole-bundle-object": {"category": "full", "database": "symfony-db", "port": 28415, "paths": ["symfony-swoole-bundle/"]},
-  "symfony-swoole-bundle-blocking-object": {"category": "full", "database": "symfony-db", "port": 28416, "paths": ["symfony-swoole-bundle/"]}
+  "symfony-swoole-bundle-blocking-object": {"category": "full", "database": "symfony-db", "port": 28416, "paths": ["symfony-swoole-bundle/"]},
+  "laravel-swoole": {"category": "full", "database": "laravel-swoole-db", "port": 28417, "paths": ["laravel-php/", "laravel-swoole/"]},
+  "laravel-swoole-projection": {"category": "raw", "database": "laravel-swoole-db", "port": 28418, "paths": ["laravel-php/", "laravel-swoole/"]},
+  "laravel-nitromethane": {"category": "full", "database": "laravel-nitromethane-db", "port": 28419, "paths": ["laravel-php/", "laravel-nitromethane/"]},
+  "laravel-nitromethane-projection": {"category": "raw", "database": "laravel-nitromethane-db", "port": 28420, "paths": ["laravel-php/", "laravel-nitromethane/"]}
 }

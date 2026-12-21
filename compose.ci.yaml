@@ -99,5 +99,17 @@ services:
     cpuset: "0"
   yii3-db:
     cpuset: "1"
+  laravel-swoole:
+    cpuset: "0"
+  laravel-swoole-projection:
+    cpuset: "0"
+  laravel-swoole-db:
+    cpuset: "1"
+  laravel-nitromethane:
+    cpuset: "0"
+  laravel-nitromethane-projection:
+    cpuset: "0"
+  laravel-nitromethane-db:
+    cpuset: "1"
   k6:
     cpuset: "2,3"
