@@ -1,6 +1,7 @@
 """Build the static leaderboard from the published README results."""
 
 import html
+import os
 import pathlib
 import re
 import shutil
@@ -92,13 +93,19 @@ def build():
         latency = re.search(r", (\d+) µs database round trip$", title)
         if not latency:
             count += len(rows)
-        identifier = ("orm" if title.startswith("ORM") else "raw") + (f"-{latency[1]}us" if latency else "")
+        # A table's id is its title's: "Full ORM (entities / models), 250 µs ..." is full-orm-entities-models-250us.
+        category = title[:latency.start()] if latency else title
+        identifier = re.sub(r"[^a-z0-9]+", "-", category.lower()).strip("-") + (f"-{latency[1]}us" if latency else "")
         tables.append(table(title, identifier, rows))
-    # ORM and Raw SQL, then the same two behind each database latency the run measured.
-    if len(tables) < 2 or len(tables) % 2:
-        raise ValueError("Expected ORM and Raw SQL tables")
+    # One table a category, then the same ones behind each database latency the run measured.
+    if not tables or len({re.search(r'<table id="([^"]+)"', one)[1] for one in tables}) != len(tables):
+        raise ValueError("Expected one table for each category and latency")
 
     template = (SITE / "index.html").read_text()
+    # A fork's site is its own: its results, its repository and its address (GITHUB_REPOSITORY in a workflow).
+    owner, _, name = os.environ.get("GITHUB_REPOSITORY", "ihxnnxs/framework-benchmarks").partition("/")
+    template = template.replace("https://github.com/ihxnnxs/framework-benchmarks", f"https://github.com/{owner}/{name}")
+    template = template.replace("https://ihxnnxs.github.io/framework-benchmarks", f"https://{owner.lower()}.github.io/{name}")
     page = template.replace("{{TABLES}}", "\n".join(tables))
     page = page.replace("{{COUNT}}", str(count)).replace("{{RUN}}", run)
     OUTPUT.mkdir(exist_ok=True)
